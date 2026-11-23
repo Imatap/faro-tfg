@@ -1879,8 +1879,9 @@
                       </div>
 
                       <div class="field" style="margin-top:10px">
-                        <label>Mensaje tranquilizador (se leerá en voz alta)</label>
+                        <label>Mensaje tranquilizador (texto de respaldo)</label>
                         <textarea id="trustedMsgInput" placeholder="Ej: Estás a salvo. Estoy contigo. Vamos paso a paso."></textarea>
+                        <div class="small" style="margin-top:6px">Se usará con la voz de FARO si no hay una voz familiar grabada.</div>
                       </div>
 
                       <div class="split" style="margin-top:10px">
@@ -1905,7 +1906,8 @@
                           <input id="memoryVideoInput" type="file" accept="video/*" />
                         </div>
                         <div class="field">
-                          <label>Mensaje de voz (grabar o subir archivo)</label>
+                          <label>Voz familiar (Escuchar y Necesito ayuda)</label>
+                          <div class="small" style="margin-top:6px">Graba o sube la voz de una persona cercana. FARO la reproducirá al pulsar “Escuchar” o “Necesito ayuda”.</div>
                           <div style="display:flex;flex-direction:column;gap:8px;margin-top:6px">
                             <div style="display:flex;gap:8px;flex-wrap:wrap">
                               <button class="btn small primary" id="btnStartRec" data-i18n="grabar">🎙 Grabar</button>
@@ -2778,13 +2780,13 @@
 
       if(!phone){
         toast("No hay un teléfono de contacto configurado.");
-        if(speakFirst) speak("Estoy contigo. No hay un teléfono de ayuda configurado.");
+        if(speakFirst) playFamilyVoiceOrFallback("Estoy contigo. No hay un teléfono de ayuda configurado.");
         return false;
       }
 
       const message = `🆘 ${patientName} necesita ayuda. Por favor, contacta con él o ella.`;
       if(speakFirst){
-        speak(`Estoy contigo. Vamos a avisar a ${trustedName}. Cuando se abra Mensajes, pulsa enviar.`);
+        playFamilyVoiceOrFallback(`Estoy contigo. Vamos a avisar a ${trustedName}. Cuando se abra Mensajes, pulsa enviar.`);
       }
       toast(`Se abrirá Mensajes para avisar a ${trustedName}. Pulsa Enviar.`);
       window.location.href = buildSmsUrl(phone, message);
@@ -2948,9 +2950,20 @@
       });
     }
 
+    function playFamilyVoiceOrFallback(fallbackText){
+      if(trustedAudioCandidates().length){
+        return playTrustedAudio().catch(()=>{
+          speak(fallbackText);
+          return false;
+        });
+      }
+      speak(fallbackText);
+      return Promise.resolve(false);
+    }
+
     $("#btnSpeakWho")?.addEventListener("click", ()=>{
       bumpUsage("patient_action:speak_who");
-      playTrustedAudio().catch(()=>speak(buildWhoText()));
+      playFamilyVoiceOrFallback(buildWhoText());
     });
     $("#btnCallCaregiver")?.addEventListener("click", ()=>{
       bumpUsage("patient_action:call");
@@ -2972,7 +2985,7 @@
       setCalmMode(true);
       $("#orientationBadge").textContent = "Acompañado";
       $("#orientationBadge").className = "badge warn";
-      speak(state.trusted.msg || "Estoy contigo. Todo está bien.");
+      playFamilyVoiceOrFallback(state.trusted.msg || "Estoy contigo. Todo está bien.");
       toast("Mensaje calmante.");
       saveState();
       renderPatientView();
@@ -3226,7 +3239,7 @@
     });
     $("#btnL3ListenToday")?.addEventListener("click", ()=>{
       bumpUsage("patient_action:l3_listen");
-      speak(buildWhoText());
+      playFamilyVoiceOrFallback(buildWhoText());
       toast("Escuchando.");
     });
 
@@ -4214,6 +4227,9 @@
       $("#memoryVideoInput").value = "";
       $("#memoryAudioInput").value = "";
       $("#memoryTitleInput").value = state.trusted.memoryTitle || "";
+      const hasSavedFamilyVoice = !!state.trusted.memoryAudioDataUrl;
+      if($("#btnPlayRec")) $("#btnPlayRec").disabled = !hasSavedFamilyVoice;
+      if($("#recStatus")) $("#recStatus").textContent = hasSavedFamilyVoice ? "✅ Voz familiar guardada." : "Sin grabación";
       syncQuickProfileUI();
     }
 
@@ -4230,7 +4246,7 @@
         mediaRecorder = new MediaRecorder(stream);
         mediaRecorder.ondataavailable = e => audioChunks.push(e.data);
         mediaRecorder.onstop = ()=>{
-          recordedAudioBlob = new Blob(audioChunks, { type: "audio/webm" });
+          recordedAudioBlob = new Blob(audioChunks, { type: mediaRecorder.mimeType || "audio/webm" });
           recordedAudioUrl = URL.createObjectURL(recordedAudioBlob);
           $("#btnPlayRec").disabled = false;
           $("#recStatus").textContent = "✅ Grabación lista. Escucha para revisar y luego pulsa Guardar.";
@@ -4255,8 +4271,9 @@
     });
 
     $("#btnPlayRec")?.addEventListener("click", ()=>{
-      if(recordedAudioUrl){
-        new Audio(recordedAudioUrl).play().catch(()=> toast("No se pudo reproducir."));
+      const src = recordedAudioUrl || state?.trusted?.memoryAudioDataUrl || "";
+      if(src){
+        new Audio(src).play().catch(()=> toast("No se pudo reproducir."));
       }
     });
 
@@ -4692,7 +4709,7 @@
       bumpUsage("patient_action:l3_memory");
       const src = state?.trusted?.memoryAudioDataUrl;
       if(src){
-        playTrustedAudio().catch(()=>speak(buildWhoText()));
+        playFamilyVoiceOrFallback(buildWhoText());
       }else{
         speak(buildWhoText());
       }
