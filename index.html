@@ -1900,23 +1900,41 @@
                         <input id="trustedPhotoInput" type="file" accept="image/*" />
                       </div>
 
+                      <div class="field" style="margin-top:10px">
+                        <label data-i18n="labelVideo">Vídeo recuerdo (opcional)</label>
+                        <input id="memoryVideoInput" type="file" accept="video/*" />
+                      </div>
+
                       <div class="split" style="margin-top:10px">
                         <div class="field">
-                          <label data-i18n="labelVideo">Vídeo recuerdo (opcional)</label>
-                          <input id="memoryVideoInput" type="file" accept="video/*" />
-                        </div>
-                        <div class="field">
-                          <label>Voz familiar (Escuchar y Necesito ayuda)</label>
-                          <div class="small" style="margin-top:6px">Graba o sube la voz de una persona cercana. FARO la reproducirá al pulsar “Escuchar” o “Necesito ayuda”.</div>
+                          <label>Voz familiar para acompañamiento</label>
+                          <div class="small" style="margin-top:6px">Se reproduce al pulsar “Escuchar” y en los mensajes de acompañamiento.</div>
                           <div style="display:flex;flex-direction:column;gap:8px;margin-top:6px">
                             <div style="display:flex;gap:8px;flex-wrap:wrap">
-                              <button class="btn small primary" id="btnStartRec" data-i18n="grabar">🎙 Grabar</button>
-                              <button class="btn small" id="btnStopRec" disabled data-i18n="parar">⏹ Parar</button>
-                              <button class="btn small" id="btnPlayRec" disabled data-i18n="escucharRec">▶ Escuchar</button>
+                              <button class="btn small primary" id="btnStartRec">🎙 Grabar</button>
+                              <button class="btn small" id="btnStopRec" disabled>⏹ Parar</button>
+                              <button class="btn small" id="btnPlayRec" disabled>▶ Escuchar</button>
                             </div>
-                            <div id="recStatus" style="font-size:12px;color:rgba(246,251,255,.60)" data-i18n="sinGrabacion">Sin grabación</div>
+                            <div id="recStatus" style="font-size:12px;color:rgba(246,251,255,.60)">Sin grabación</div>
                             <div style="font-size:12px;color:rgba(246,251,255,.50)">O sube un archivo:</div>
                             <input id="memoryAudioInput" type="file" accept="audio/*" />
+                            <button class="btn small primary" id="btnSaveCompanionVoice">Guardar voz de acompañamiento</button>
+                          </div>
+                        </div>
+
+                        <div class="field">
+                          <label>Voz familiar para “Necesito ayuda”</label>
+                          <div class="small" style="margin-top:6px">Mensaje específico para orientar y tranquilizar cuando la persona pide ayuda.</div>
+                          <div style="display:flex;flex-direction:column;gap:8px;margin-top:6px">
+                            <div style="display:flex;gap:8px;flex-wrap:wrap">
+                              <button class="btn small primary" id="btnStartHelpRec">🎙 Grabar</button>
+                              <button class="btn small" id="btnStopHelpRec" disabled>⏹ Parar</button>
+                              <button class="btn small" id="btnPlayHelpRec" disabled>▶ Escuchar</button>
+                            </div>
+                            <div id="helpRecStatus" style="font-size:12px;color:rgba(246,251,255,.60)">Sin grabación</div>
+                            <div style="font-size:12px;color:rgba(246,251,255,.50)">O sube un archivo:</div>
+                            <input id="helpAudioInput" type="file" accept="audio/*" />
+                            <button class="btn small primary" id="btnSaveHelpVoice">Guardar voz de ayuda</button>
                           </div>
                         </div>
                       </div>
@@ -2128,7 +2146,8 @@
         phone: "",
         memoryTitle: "Vídeo recuerdo",
         memoryVideoDataUrl: "",
-        memoryAudioDataUrl: ""
+        memoryAudioDataUrl: "",
+        helpAudioDataUrl: ""
       },
       meds: [],
       appts: [],
@@ -2780,13 +2799,13 @@
 
       if(!phone){
         toast("No hay un teléfono de contacto configurado.");
-        if(speakFirst) playFamilyVoiceOrFallback("Estoy contigo. No hay un teléfono de ayuda configurado.");
+        if(speakFirst) playHelpVoiceOrFallback("Estoy contigo. No hay un teléfono de ayuda configurado.");
         return false;
       }
 
       const message = `🆘 ${patientName} necesita ayuda. Por favor, contacta con él o ella.`;
       if(speakFirst){
-        playFamilyVoiceOrFallback(`Estoy contigo. Vamos a avisar a ${trustedName}. Cuando se abra Mensajes, pulsa enviar.`);
+        playHelpVoiceOrFallback(`Estoy contigo. Vamos a avisar a ${trustedName}. Cuando se abra Mensajes, pulsa enviar.`);
       }
       toast(`Se abrirá Mensajes para avisar a ${trustedName}. Pulsa Enviar.`);
       window.location.href = buildSmsUrl(phone, message);
@@ -2956,6 +2975,24 @@
           speak(fallbackText);
           return false;
         });
+      }
+      speak(fallbackText);
+      return Promise.resolve(false);
+    }
+
+    function playHelpVoiceOrFallback(fallbackText){
+      const src = state?.trusted?.helpAudioDataUrl || "";
+      if(src){
+        try{
+          const a = new Audio(src);
+          a.preload = "auto";
+          a.currentTime = 0;
+          window.__faroHelpAudio = a;
+          return a.play().then(()=>true).catch(()=>{
+            speak(fallbackText);
+            return false;
+          });
+        }catch(e){}
       }
       speak(fallbackText);
       return Promise.resolve(false);
@@ -4189,7 +4226,7 @@
       const trusted = state.trusted || {};
       const hasTrusted = !!(
         trusted.name || trusted.rel || trusted.msg || trusted.phone ||
-        trusted.photoDataUrl || trusted.memoryAudioDataUrl || trusted.memoryVideoDataUrl
+        trusted.photoDataUrl || trusted.memoryAudioDataUrl || trusted.helpAudioDataUrl || trusted.memoryVideoDataUrl
       );
       const card = $("#trustedPersonCard");
       card?.classList.toggle("hidden", !hasTrusted);
@@ -4226,70 +4263,128 @@
       $("#trustedPhotoInput").value = "";
       $("#memoryVideoInput").value = "";
       $("#memoryAudioInput").value = "";
+      $("#helpAudioInput").value = "";
       $("#memoryTitleInput").value = state.trusted.memoryTitle || "";
-      const hasSavedFamilyVoice = !!state.trusted.memoryAudioDataUrl;
-      if($("#btnPlayRec")) $("#btnPlayRec").disabled = !hasSavedFamilyVoice;
-      if($("#recStatus")) $("#recStatus").textContent = hasSavedFamilyVoice ? "✅ Voz familiar guardada." : "Sin grabación";
+      const hasSavedCompanionVoice = !!state.trusted.memoryAudioDataUrl;
+      const hasSavedHelpVoice = !!state.trusted.helpAudioDataUrl;
+      if($("#btnPlayRec")) $("#btnPlayRec").disabled = !hasSavedCompanionVoice;
+      if($("#recStatus")) $("#recStatus").textContent = hasSavedCompanionVoice ? "✅ Voz de acompañamiento guardada." : "Sin grabación";
+      if($("#btnPlayHelpRec")) $("#btnPlayHelpRec").disabled = !hasSavedHelpVoice;
+      if($("#helpRecStatus")) $("#helpRecStatus").textContent = hasSavedHelpVoice ? "✅ Voz de ayuda guardada." : "Sin grabación";
       syncQuickProfileUI();
     }
 
-    // ===== Grabador de audio =====
-    let mediaRecorder = null;
-    let audioChunks = [];
-    let recordedAudioBlob = null;
-    let recordedAudioUrl = null;
+    // ===== Grabadores de voz familiar =====
+    const voiceRecorders = {
+      companion: { recorder:null, chunks:[], blob:null, url:null, stream:null },
+      help: { recorder:null, chunks:[], blob:null, url:null, stream:null }
+    };
 
-    $("#btnStartRec")?.addEventListener("click", async ()=>{
-      try{
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        audioChunks = [];
-        mediaRecorder = new MediaRecorder(stream);
-        mediaRecorder.ondataavailable = e => audioChunks.push(e.data);
-        mediaRecorder.onstop = ()=>{
-          recordedAudioBlob = new Blob(audioChunks, { type: mediaRecorder.mimeType || "audio/webm" });
-          recordedAudioUrl = URL.createObjectURL(recordedAudioBlob);
-          $("#btnPlayRec").disabled = false;
-          $("#recStatus").textContent = "✅ Grabación lista. Escucha para revisar y luego pulsa Guardar.";
-          stream.getTracks().forEach(t => t.stop());
-        };
-        mediaRecorder.start();
-        $("#btnStartRec").disabled = true;
-        $("#btnStopRec").disabled = false;
-        $("#btnPlayRec").disabled = true;
-        $("#recStatus").textContent = "🔴 Grabando...";
-      } catch(e){
-        toast("No se pudo acceder al micrófono.");
-      }
-    });
+    function setupFamilyVoiceRecorder(kind, cfg){
+      const slot = voiceRecorders[kind];
+      const startBtn = $(cfg.start);
+      const stopBtn = $(cfg.stop);
+      const playBtn = $(cfg.play);
+      const status = $(cfg.status);
+      const input = $(cfg.input);
+      const saveBtn = $(cfg.save);
 
-    $("#btnStopRec")?.addEventListener("click", ()=>{
-      if(mediaRecorder && mediaRecorder.state !== "inactive"){
-        mediaRecorder.stop();
-        $("#btnStartRec").disabled = false;
-        $("#btnStopRec").disabled = true;
-      }
-    });
+      startBtn?.addEventListener("click", async ()=>{
+        try{
+          const stream = await navigator.mediaDevices.getUserMedia({ audio:true });
+          slot.stream = stream;
+          slot.chunks = [];
+          slot.blob = null;
+          if(slot.url){ URL.revokeObjectURL(slot.url); slot.url = null; }
 
-    $("#btnPlayRec")?.addEventListener("click", ()=>{
-      const src = recordedAudioUrl || state?.trusted?.memoryAudioDataUrl || "";
-      if(src){
-        new Audio(src).play().catch(()=> toast("No se pudo reproducir."));
-      }
-    });
+          slot.recorder = new MediaRecorder(stream);
+          slot.recorder.ondataavailable = e => { if(e.data?.size) slot.chunks.push(e.data); };
+          slot.recorder.onstop = ()=>{
+            slot.blob = new Blob(slot.chunks, { type: slot.recorder.mimeType || "audio/webm" });
+            slot.url = URL.createObjectURL(slot.blob);
+            if(playBtn) playBtn.disabled = false;
+            if(status) status.textContent = "✅ Grabación lista. Escucha y después guarda esta voz.";
+            stream.getTracks().forEach(t=>t.stop());
+            slot.stream = null;
+          };
+          slot.recorder.start();
+          startBtn.disabled = true;
+          if(stopBtn) stopBtn.disabled = false;
+          if(playBtn) playBtn.disabled = true;
+          if(status) status.textContent = "🔴 Grabando...";
+        }catch(e){
+          toast("No se pudo acceder al micrófono.");
+        }
+      });
 
-    async function getRecordedAudioDataUrl(){
-      const fileInput = $("#memoryAudioInput");
-      if(fileInput?.files?.[0]) return await fileToDataUrl(fileInput.files[0]);
-      if(recordedAudioBlob){
-        return await new Promise((res, rej)=>{
-          const reader = new FileReader();
-          reader.onload = ()=> res(reader.result);
-          reader.onerror = rej;
-          reader.readAsDataURL(recordedAudioBlob);
+      stopBtn?.addEventListener("click", ()=>{
+        if(slot.recorder && slot.recorder.state !== "inactive"){
+          slot.recorder.stop();
+          if(startBtn) startBtn.disabled = false;
+          stopBtn.disabled = true;
+        }
+      });
+
+      input?.addEventListener("change", ()=>{
+        const f=input.files?.[0];
+        if(!f) return;
+        if(slot.url){ URL.revokeObjectURL(slot.url); slot.url=null; }
+        slot.blob=null;
+        if(playBtn) playBtn.disabled=false;
+        if(status) status.textContent="✅ Archivo listo. Escucha y después guarda esta voz.";
+      });
+
+      playBtn?.addEventListener("click", ()=>{
+        const file=input?.files?.[0];
+        const src = file ? URL.createObjectURL(file) : (slot.url || state?.trusted?.[cfg.stateProp] || "");
+        if(!src) return;
+        const a=new Audio(src);
+        a.play().catch(()=>toast("No se pudo reproducir."));
+        if(file) a.addEventListener("ended",()=>URL.revokeObjectURL(src),{once:true});
+      });
+
+      saveBtn?.addEventListener("click", async ()=>{
+        const dataUrl = await getFamilyVoiceDataUrl(kind,cfg.input);
+        if(!dataUrl){
+          toast("Primero graba o selecciona un archivo de audio.");
+          return;
+        }
+        state.trusted[cfg.stateProp]=dataUrl;
+        saveState();
+        if(status) status.textContent=cfg.savedLabel;
+        if(playBtn) playBtn.disabled=false;
+        renderWho();
+        renderContainment();
+        toast(cfg.savedToast);
+      });
+    }
+
+    async function getFamilyVoiceDataUrl(kind,inputSelector){
+      const input=$(inputSelector);
+      if(input?.files?.[0]) return await fileToDataUrl(input.files[0]);
+      const blob=voiceRecorders[kind]?.blob;
+      if(blob){
+        return await new Promise((resolve,reject)=>{
+          const reader=new FileReader();
+          reader.onload=()=>resolve(reader.result);
+          reader.onerror=reject;
+          reader.readAsDataURL(blob);
         });
       }
       return null;
     }
+
+    setupFamilyVoiceRecorder("companion",{
+      start:"#btnStartRec", stop:"#btnStopRec", play:"#btnPlayRec", status:"#recStatus",
+      input:"#memoryAudioInput", save:"#btnSaveCompanionVoice", stateProp:"memoryAudioDataUrl",
+      savedLabel:"✅ Voz de acompañamiento guardada.", savedToast:"Voz de acompañamiento guardada."
+    });
+
+    setupFamilyVoiceRecorder("help",{
+      start:"#btnStartHelpRec", stop:"#btnStopHelpRec", play:"#btnPlayHelpRec", status:"#helpRecStatus",
+      input:"#helpAudioInput", save:"#btnSaveHelpVoice", stateProp:"helpAudioDataUrl",
+      savedLabel:"✅ Voz de ayuda guardada.", savedToast:"Voz de ayuda guardada."
+    });
 
     $("#btnSaveTrusted")?.addEventListener("click", async ()=>{
       const nextProfile = $("#profileSelect").value || "L2";
@@ -4318,8 +4413,10 @@
       const fv = $("#memoryVideoInput").files?.[0];
       if(fv) state.trusted.memoryVideoDataUrl = await fileToDataUrl(fv);
 
-      const audioDataUrl = await getRecordedAudioDataUrl();
-      if(audioDataUrl) state.trusted.memoryAudioDataUrl = audioDataUrl;
+      const companionAudioDataUrl = await getFamilyVoiceDataUrl("companion", "#memoryAudioInput");
+      if(companionAudioDataUrl) state.trusted.memoryAudioDataUrl = companionAudioDataUrl;
+      const helpAudioDataUrl = await getFamilyVoiceDataUrl("help", "#helpAudioInput");
+      if(helpAudioDataUrl) state.trusted.helpAudioDataUrl = helpAudioDataUrl;
 
       state.trusted.memoryTitle = $("#memoryTitleInput").value.trim() || state.trusted.memoryTitle || "Videorecuerdo";
 
