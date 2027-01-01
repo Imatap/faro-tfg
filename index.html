@@ -1193,6 +1193,7 @@
 
       <div class="splashTitle">FARO</div>
       <div class="splashSub">Una ayuda sencilla para orientarse cada día</div>
+      <p class="small hidden demo-indicator" style="margin:0;color:var(--text);text-align:center">Demostración del TFG · Datos ficticios</p>
 
       <div id="normalSplashActions">
         <button class="btn primary giant splashBtn" id="btnEnter"><span data-i18n="entrarFaro">Entrar</span></button>
@@ -1204,6 +1205,7 @@
         <p>Antes de que la persona usuaria pueda entrar, un familiar o cuidador debe realizar una configuración inicial.</p>
         <button class="btn primary giant" id="btnStartSetup" style="width:100%">Configurar FARO</button>
         <div class="small" style="margin-top:10px">Después podrás añadir rutinas, medicación, citas y recuerdos desde el Área familiar.</div>
+        <a class="btn ghost" style="display:block;margin-top:12px;text-align:center;text-decoration:none" href="?demo=1">Abrir demostración del TFG</a>
       </div>
     </div>
   </div>
@@ -1264,6 +1266,7 @@
         <div class="brand-copy">
           <h1>FARO</h1>
           <div class="sub">Apoyo diario para la persona y su entorno</div>
+          <div class="small hidden demo-indicator">Demostración del TFG · Datos ficticios</div>
         </div>
       </div>
 
@@ -2098,7 +2101,12 @@
     /* ======================
        Estado + almacenamiento
        ====================== */
-    const KEY = "faro_prototype_v4_best";
+    // La demostración académica usa datos ficticios aislados en esta pestaña.
+    // La configuración y el PIN del uso normal permanecen intactos.
+    const DEMO_MODE = new URLSearchParams(location.search).get("demo") === "1";
+    const DEMO_PIN = "1234";
+    const STORE = DEMO_MODE ? sessionStorage : localStorage;
+    const KEY = DEMO_MODE ? "faro_tfg_demo_v1" : "faro_prototype_v4_best";
     const nowISO = () => new Date().toISOString();
     const faroLocale = () => currentLang === "en" ? "en-GB" : "es-ES";
     const fmtTime = (d=new Date()) => d.toLocaleTimeString(faroLocale(), {hour:"2-digit", minute:"2-digit", hourCycle:"h23"});
@@ -2131,18 +2139,18 @@
     };
 
     const defaultState = {
-      setupComplete: false,
-      patientName: "",
+      setupComplete: DEMO_MODE,
+      patientName: DEMO_MODE ? "María (demo)" : "",
       mode: "patient",
       profile: "L2",
       patientView: "simple",
-      carePin: "",
+      carePin: DEMO_MODE ? DEMO_PIN : "",
       careRecoveryCode: "",
       place: "Casa",
       trusted: {
-        name: "",
-        rel: "",
-        msg: "",
+        name: DEMO_MODE ? "Persona de confianza (demo)" : "",
+        rel: DEMO_MODE ? "Familiar" : "",
+        msg: DEMO_MODE ? "Estoy contigo. Vamos paso a paso." : "",
         photoDataUrl: "",
         phone: "",
         memoryTitle: "Vídeo recuerdo",
@@ -2152,7 +2160,7 @@
       },
       meds: [],
       appts: [],
-      routine: [],
+      routine: DEMO_MODE ? ["Beber agua", "Desayunar", "Prepararse para el paseo"].map(title => ({title, hint:""})) : [],
       routineIndex: 0,
       routineDay: "",
       album: [],
@@ -2182,7 +2190,7 @@
     };
 
     function loadState(){
-      const raw = localStorage.getItem(KEY);
+      const raw = STORE.getItem(KEY);
       if(!raw) return structuredCloneSafe(defaultState);
       try{
         return deepMerge(structuredCloneSafe(defaultState), JSON.parse(raw));
@@ -2192,7 +2200,7 @@
     }
     let state = loadState();
     document.body.dataset.mode = state.mode || "patient";
-    function saveState(){ localStorage.setItem(KEY, JSON.stringify(state)); }
+    function saveState(){ STORE.setItem(KEY, JSON.stringify(state)); }
 
     /* ==========
        UI helpers
@@ -2429,7 +2437,11 @@
       // Los estados antiguos con PIN reciben un código de recuperación al actualizar.
       ensureRecoveryCode();
 
-      const input = prompt("Introduce el PIN de 4 cifras para entrar en Área familiar.\n\nSi lo has olvidado, escribe RECUPERAR.");
+      const isDemoPin = DEMO_MODE && pin === DEMO_PIN;
+      const message = "Introduce el PIN de 4 cifras para entrar en Área familiar.\n\nSi lo has olvidado, escribe RECUPERAR.";
+      const input = isDemoPin
+        ? prompt(message + "\n\nDemostración del TFG: PIN 1234 (solo datos ficticios).", DEMO_PIN)
+        : prompt(message);
       if(input === null) return false;
       const value = String(input).trim();
       if(value === pin) return true;
@@ -4487,7 +4499,7 @@
 
     $("#btnResetTrusted")?.addEventListener("click", ()=>{
       if(!confirm("¿Restablecer datos?")) return;
-      localStorage.removeItem(KEY);
+      STORE.removeItem(KEY);
       state = loadState();
       saveState();
       applyProfile();
@@ -4546,7 +4558,7 @@
 
     $("#btnWipe")?.addEventListener("click", ()=>{
       if(!confirm("¿Borrar TODOS los datos locales?")) return;
-      localStorage.removeItem(KEY);
+      STORE.removeItem(KEY);
       state = loadState();
       saveState();
       applyProfile();
@@ -5026,6 +5038,7 @@
     }
 
     function init(){
+      if(DEMO_MODE) $$(".demo-indicator").forEach(el => el.classList.remove("hidden"));
       $("#safetyBadge").textContent = "Seguro";
       $("#safetyBadge").className = "badge ok";
 
