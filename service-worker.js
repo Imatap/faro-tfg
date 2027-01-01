@@ -1,4 +1,4 @@
-const CACHE_NAME = "faro-cache-v10";
+const CACHE_NAME = "faro-cache-v11";
 
 const ASSETS = [
   "./manifest.json",
